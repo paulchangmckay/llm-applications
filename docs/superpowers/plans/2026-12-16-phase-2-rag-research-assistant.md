@@ -6,7 +6,7 @@
 
 **Architecture:** An ingest script builds a local index (NumPy vectors plus JSON chunk metadata). `ask.py` embeds the question, ranks chunks by hand-written cosine similarity, and passes the top chunks to Gemini with the structured schema. `evaluate.py` scores retrieval over the user's question set.
 
-**Tech Stack:** Python 3.14, `google-genai`, `pydantic`, `python-dotenv`, `pymupdf`, `numpy`, `pytest`.
+**Tech Stack:** Python 3.14, `google-genai` (generation only), `sentence-transformers` (local embeddings), `pydantic`, `python-dotenv`, `pymupdf`, `numpy`, `pytest`.
 
 Spec: `docs/superpowers/specs/2026-12-16-phase-2-rag-research-assistant-design.md`
 
@@ -15,7 +15,7 @@ Spec: `docs/superpowers/specs/2026-12-16-phase-2-rag-research-assistant-design.m
 - Tier 0 (prototype): security floor only. No keys, no absolute user paths in tracked files.
 - Work only in `phase-2-rag-research-assistant/` (all paths below are relative to the repo root `~/Desktop/LLM_Applications`). Do not modify `phase-1-research-assistant/`.
 - Raw `google-genai` SDK. No frameworks, no vector database.
-- Generation model: `gemini-3.5-flash-lite`. Embedding model: `gemini-embedding-001`. At most 100 texts per embedding call.
+- Generation model: `gemini-3.5-flash-lite` (Gemini API). Embedding model: `sentence-transformers/all-MiniLM-L6-v2`, run locally (384-dim, 256-token input limit, already in the Hugging Face cache). Reason: the Gemini free tier allows only 1,000 embedded texts per day per model, 100 per minute and 30,000 tokens per minute (verified: it blocked ingest). The Gemini embedding code stays as `embed_gemini.py` for a later comparison.
 - PDF library: `pymupdf` (imported as `fitz`).
 - Chunk defaults: 1,000 characters, 200 overlap. Each page is chunked separately. No cleaning of reference lists.
 - Page numbers are PDF page indexes, counting from 1.
@@ -32,7 +32,8 @@ Spec: `docs/superpowers/specs/2026-12-16-phase-2-rag-research-assistant-design.m
 | `client.py` | `make_client()`: load `.env`, return a Gemini client |
 | `extract.py` | PDF to `(page, text)` list; paper id from file name |
 | `chunking.py` | Text to overlapping chunks; pages to chunk dicts |
-| `embed.py` | Texts to a NumPy matrix, batched by 100 |
+| `embed.py` | Texts to a NumPy matrix, local sentence-transformers model |
+| `embed_gemini.py` | Same job through the Gemini API, batched and paced for the free tier (kept for comparison) |
 | `retrieve.py` | Load the index; cosine scores; top-k |
 | `ingest.py` | Build `index/` from `papers/` |
 | `schema.py` | `ResearchAnswer` (Phase 1 fields plus `sources`) |
@@ -64,6 +65,7 @@ python-dotenv>=1.2
 pymupdf>=1.24
 numpy>=2.0
 pytest>=8.0
+sentence-transformers>=3.0
 ```
 
 - [ ] **Step 2: Add ignore rules**
@@ -416,13 +418,110 @@ git commit -m "feat: add embeddings and cosine-similarity retrieval"
 
 ---
 
+### Task 3b: Local embedding backend (replaces Task 3's `embed.py`)
+
+Added after the Gemini free tier blocked ingest (1,000 texts per day per model). Task 3's Gemini code moves to `embed_gemini.py`; `embed.py` becomes the local model.
+
+**Files:**
+- Rename: `embed.py` to `embed_gemini.py` (use the paced, token-batched version currently uncommitted in the working tree)
+- Rename: `tests/test_embed.py` to `tests/test_embed_gemini.py` (update its import to `embed_gemini`)
+- Create: `embed.py`, `tests/test_embed.py`
+- Modify: `requirements.txt` (add `sentence-transformers>=3.0`; already installed in the venv)
+
+**Interfaces:**
+- Produces: `embed.MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"`, `embed.embed_texts(texts: list[str]) -> np.ndarray` (float32, shape `(len(texts), 384)`; empty list gives shape `(0, 384)`). No client, no task type.
+- `embed_gemini.embed_texts(client, texts, task_type, sleep=time.sleep)` keeps its Task-3 signature.
+
+- [ ] **Step 1: Move the Gemini files**
+
+Run: `git mv embed.py embed_gemini.py 2>/dev/null || mv embed.py embed_gemini.py; mv tests/test_embed.py tests/test_embed_gemini.py; sed -i '' 's/from embed import/from embed_gemini import/; s/import embed$/import embed_gemini as embed/' tests/test_embed_gemini.py`
+Then run `.venv/bin/python -m pytest tests/test_embed_gemini.py -q`. Expected: all pass (fix imports if not).
+
+- [ ] **Step 2: Write the failing test** (`tests/test_embed.py`)
+
+```python
+import numpy as np
+
+from embed import MODEL_NAME, embed_texts
+
+
+def test_embed_texts_returns_one_384_vector_per_text():
+    vectors = embed_texts(["higgs boson decay", "liquid argon detector"])
+    assert vectors.shape == (2, 384)
+    assert vectors.dtype == np.float32
+
+
+def test_similar_meaning_scores_higher_than_unrelated_text():
+    query, close, far = embed_texts(
+        ["particle collisions at the LHC", "proton-proton collision data", "baking sourdough bread"]
+    )
+    cos = lambda a, b: float(a @ b / (np.linalg.norm(a) * np.linalg.norm(b)))
+    assert cos(query, close) > cos(query, far)
+
+
+def test_empty_input_gives_empty_matrix():
+    assert embed_texts([]).shape == (0, 384)
+
+
+def test_model_name_is_the_local_minilm():
+    assert MODEL_NAME == "sentence-transformers/all-MiniLM-L6-v2"
+```
+
+Run: `.venv/bin/python -m pytest tests/test_embed.py -q`. Expected: FAIL (`embed_texts` / `MODEL_NAME` import error).
+
+- [ ] **Step 3: Write `embed.py`**
+
+```python
+"""Turn text into vectors (embeddings) with a local sentence-transformers model.
+
+The model runs on this computer: no API key, no quota. It reads at most 256 tokens,
+so very long chunks are cut off at the end.
+"""
+
+import numpy as np
+from sentence_transformers import SentenceTransformer
+
+MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
+DIMENSIONS = 384
+
+_model = None
+
+
+def _load_model() -> SentenceTransformer:
+    global _model
+    if _model is None:
+        _model = SentenceTransformer(MODEL_NAME)
+    return _model
+
+
+def embed_texts(texts: list[str]) -> np.ndarray:
+    if not texts:
+        return np.zeros((0, DIMENSIONS), dtype=np.float32)
+    vectors = _load_model().encode(texts, batch_size=64, show_progress_bar=False)
+    return np.asarray(vectors, dtype=np.float32)
+```
+
+- [ ] **Step 4: Run all tests**
+
+Run: `.venv/bin/python -m pytest -q`
+Expected: all pass (7 chunking + 4 retrieve + the Gemini embed tests + 4 local embed tests).
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add embed.py embed_gemini.py tests/test_embed.py tests/test_embed_gemini.py requirements.txt
+git commit -m "feat: embed locally with sentence-transformers, keep Gemini embeddings for comparison"
+```
+
+---
+
 ### Task 4: Ingest
 
 **Files:**
 - Create: `phase-2-rag-research-assistant/ingest.py`
 
 **Interfaces:**
-- Consumes: `extract.extract_pages`, `extract.paper_id`, `chunking.chunk_pages`, `chunking.CHUNK_SIZE`, `chunking.OVERLAP`, `embed.embed_texts`, `client.make_client`, `retrieve.INDEX_DIR`.
+- Consumes: `extract.extract_pages`, `extract.paper_id`, `chunking.chunk_pages`, `chunking.CHUNK_SIZE`, `chunking.OVERLAP`, `embed.embed_texts(texts) -> np.ndarray`, `retrieve.INDEX_DIR`.
 - Produces: `ingest.main(argv: list[str] | None = None) -> int`. Writes `index/vectors.npy` (float32, rows match chunks) and `index/chunks.json` (list of `{"paper","page","text"}`). CLI: `python ingest.py [--size N] [--overlap N]`.
 
 - [ ] **Step 1: Write `ingest.py`**
@@ -436,10 +535,8 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from google.genai import errors
 
 from chunking import CHUNK_SIZE, OVERLAP, chunk_pages
-from client import make_client
 from embed import embed_texts
 from extract import extract_pages, paper_id
 from retrieve import INDEX_DIR
@@ -464,12 +561,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{paper_id(pdf)}: {len(paper_chunks)} chunks")
         chunks.extend(paper_chunks)
 
-    client = make_client()
-    try:
-        vectors = embed_texts(client, [c["text"] for c in chunks], "RETRIEVAL_DOCUMENT")
-    except errors.APIError as error:
-        print(f"API error: {error}", file=sys.stderr)
-        return 1
+    vectors = embed_texts([c["text"] for c in chunks])
 
     INDEX_DIR.mkdir(exist_ok=True)
     np.save(INDEX_DIR / "vectors.npy", vectors)
@@ -485,7 +577,7 @@ if __name__ == "__main__":
 - [ ] **Step 2: Run it**
 
 Run: `cd phase-2-rag-research-assistant && .venv/bin/python ingest.py; echo "exit=$?"`
-Expected: four per-paper chunk counts (matching Task 2), then `Saved N chunks, vectors (N, 3072), to index/` with N between 300 and 400, `exit=0`.
+Expected: four per-paper chunk counts (matching Task 2), then `Saved N chunks, vectors (N, 384), to index/` with N = 358, `exit=0`. It takes a few seconds, since the model runs locally.
 
 - [ ] **Step 3: Check the index is consistent and ignored**
 
@@ -521,7 +613,7 @@ git commit -m "feat: add ingest script that builds the vector index"
 - Modify (replace contents): `phase-2-rag-research-assistant/schema.py`, `phase-2-rag-research-assistant/ask.py`
 
 **Interfaces:**
-- Consumes: `client.make_client`, `embed.embed_texts`, `retrieve.load_index`, `retrieve.top_k`.
+- Consumes: `client.make_client` (generation only), `embed.embed_texts(texts: list[str]) -> np.ndarray`, `retrieve.load_index`, `retrieve.top_k`.
 - Produces: `schema.ResearchAnswer` with the Phase 1 fields plus `sources: list[str]`; `ask.TOP_K = 5`, `ask.build_prompt(question: str, hits: list[dict]) -> str`, `ask.format_answer(answer) -> str`, `ask.main() -> int`.
 
 - [ ] **Step 1: Replace `schema.py`**
@@ -636,7 +728,7 @@ def main() -> int:
 
     client = make_client()
     try:
-        query_vector = embed_texts(client, [question], "RETRIEVAL_QUERY")[0]
+        query_vector = embed_texts([question])[0]
         hits = top_k(query_vector, matrix, chunks, TOP_K)
         response = client.models.generate_content(
             model=MODEL,
@@ -701,7 +793,7 @@ git commit -m "feat: answer from retrieved chunks with cited sources"
 - Test: `phase-2-rag-research-assistant/tests/test_evaluate.py`
 
 **Interfaces:**
-- Consumes: `client.make_client`, `embed.embed_texts`, `retrieve.load_index`, `retrieve.top_k`.
+- Consumes: `embed.embed_texts(texts: list[str]) -> np.ndarray`, `retrieve.load_index`, `retrieve.top_k`.
 - Produces: `evaluate.parse_questions(text: str) -> list[dict]` (each `{"id","type","pages": list[int],"paper": str|None,"question","answer"}`); `evaluate.is_scored(q: dict) -> bool`; `evaluate.first_hit_rank(hits: list[dict], paper: str, pages: list[int]) -> int | None`; `evaluate.recall_at_k(ranks: list[int | None], k: int) -> float`; `evaluate.mrr(ranks: list[int | None]) -> float`; `evaluate.main() -> int`.
 
 - [ ] **Step 1: Write the failing tests** (`tests/test_evaluate.py`)
@@ -795,9 +887,6 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from google.genai import errors
-
-from client import make_client
 from embed import embed_texts
 from retrieve import load_index, top_k
 
@@ -881,12 +970,7 @@ def main() -> int:
             if (q["paper"], page) not in present:
                 print(f"WARN {q['id']}: gold page {page} has no chunks in the index")
 
-    client = make_client()
-    try:
-        vectors = embed_texts(client, [q["question"] for q in scored], "RETRIEVAL_QUERY")
-    except errors.APIError as error:
-        print(f"API error: {error}", file=sys.stderr)
-        return 1
+    vectors = embed_texts([q["question"] for q in scored])
 
     ranks_by_type: dict[str, list[int | None]] = defaultdict(list)
     all_ranks: list[int | None] = []
@@ -966,7 +1050,7 @@ Phase 1's model knows only its training data. It can't read your papers, and it 
 
 - **Extraction:** pull text out of the PDFs (`extract.py`). PDFs store layout, not sentences, so the text is messy.
 - **Chunking:** split each page into 1,000-character pieces that overlap by 200 (`chunking.py`). Chunk size is the main trade-off: small chunks match precisely but lack context, large chunks carry context but blur the match.
-- **Embeddings:** turn each chunk into a list of 3,072 numbers where similar meaning means nearby numbers (`embed.py`).
+- **Embeddings:** turn each chunk into a list of 384 numbers where similar meaning means nearby numbers (`embed.py`, the local `all-MiniLM-L6-v2` model). It reads at most 256 tokens, so the ends of 1,000-character chunks are cut off. `embed_gemini.py` is the same job through the Gemini API, which has free-tier quotas (1,000 texts per day).
 - **Vector similarity:** cosine similarity measures the angle between two vectors (`retrieve.py`). It is a few lines of NumPy.
 - **Semantic search:** embed the question, then rank chunks by similarity. It finds meaning, not just matching words.
 - **Retrieval and RAG:** give the top 5 chunks to the model with the question, and tell it to answer only from them (`ask.py`).
@@ -982,7 +1066,7 @@ Phase 1's model knows only its training data. It can't read your papers, and it 
 ## Experiments to try
 
 1. Change chunk size and overlap: `python ingest.py --size 500 --overlap 100`, then `python evaluate.py`. Compare recall.
-2. Swap `EMBED_MODEL` in `embed.py` to `gemini-embedding-2`, re-ingest, re-evaluate.
+2. Swap in another embedding model (`embed_gemini.py`, or another sentence-transformers model), re-ingest, re-evaluate.
 3. Strip the reference sections before chunking. Does recall rise?
 4. Change `TOP_K` in `ask.py` and watch answer quality on the cross-document questions.
 5. Replace the NumPy search with a vector database such as Chroma. What does it hide?
@@ -997,7 +1081,7 @@ My learning log. Write in your own words.
 
 ## Baseline results
 
-Chunk size / overlap: 1000 / 200. Embedding model: gemini-embedding-001. Paste the `evaluate.py` table here.
+Chunk size / overlap: 1000 / 200. Embedding model: all-MiniLM-L6-v2 (local). Paste the `evaluate.py` table here.
 
 ## What surprised me?
 

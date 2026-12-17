@@ -24,8 +24,8 @@ New folder `phase-2-rag-research-assistant/`. `ask.py` and `schema.py` are copie
 | Similarity | Cosine similarity written by hand in NumPy. |
 | Chroma | Later comparison exercise, not in this build. |
 | Evaluation | Retrieval metrics (recall@k, MRR) on a hand-built question set. LLM-judge for answers is a later experiment. |
-| Embedding model | `gemini-embedding-001` (verified working, 3072-dim). `gemini-embedding-2` also works: later comparison. |
-| Embedding batch | At most 100 texts per call (verified: 101 returns 400). Batch in groups of 100. |
+| Embedding model | Local `sentence-transformers/all-MiniLM-L6-v2` (384-dim, 256-token input limit). Changed from the Gemini embedding API after the free tier blocked ingest (1,000 texts per day per model, verified). Gemini embeddings stay in `embed_gemini.py` for a later comparison. |
+| Gemini embedding limits (verified) | 100 texts per call, 100 texts per minute, 30,000 tokens per minute, 1,000 texts per day per model. Only relevant to `embed_gemini.py`. |
 | PDF library | `pymupdf` (verified on all 4 papers: faster and cleaner than `pypdf`). |
 | Chunking defaults | 1,000 characters, 200 overlap. Each page chunked separately, so every chunk has one exact page. |
 | Cleaning | None in the baseline. Reference lists stay in. Stripping them is a later experiment. |
