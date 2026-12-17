@@ -10,7 +10,7 @@ This is a basic setup where an LLM with a role definition takes an input. It loa
 
 - There is no memory between runs initiated by the user.
 - There is no outside research or knowledge base. The LLM uses only its training data.
-- There is no real validation.
+- There is no real validation. Schema checking confirms the shape of the answer, not whether it's true.
 
 ## What surprised me?
 
