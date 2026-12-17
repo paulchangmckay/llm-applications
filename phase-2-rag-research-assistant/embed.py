@@ -1,20 +1,27 @@
-"""Turn text into vectors (embeddings) with the Gemini embedding API."""
+"""Turn text into vectors (embeddings) with a local sentence-transformers model.
+
+The model runs on this computer: no API key, no quota. It reads at most 256 tokens,
+so very long chunks are cut off at the end.
+"""
 
 import numpy as np
-from google.genai import types
+from sentence_transformers import SentenceTransformer
 
-EMBED_MODEL = "gemini-embedding-001"
-BATCH_SIZE = 100  # the API accepts at most 100 texts per call
+MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
+DIMENSIONS = 384
+
+_model = None
 
 
-def embed_texts(client, texts: list[str], task_type: str) -> np.ndarray:
-    """task_type: 'RETRIEVAL_DOCUMENT' for chunks, 'RETRIEVAL_QUERY' for questions."""
-    vectors = []
-    for start in range(0, len(texts), BATCH_SIZE):
-        response = client.models.embed_content(
-            model=EMBED_MODEL,
-            contents=texts[start : start + BATCH_SIZE],
-            config=types.EmbedContentConfig(task_type=task_type),
-        )
-        vectors.extend(item.values for item in response.embeddings)
-    return np.array(vectors, dtype=np.float32)
+def _load_model() -> SentenceTransformer:
+    global _model
+    if _model is None:
+        _model = SentenceTransformer(MODEL_NAME)
+    return _model
+
+
+def embed_texts(texts: list[str]) -> np.ndarray:
+    if not texts:
+        return np.zeros((0, DIMENSIONS), dtype=np.float32)
+    vectors = _load_model().encode(texts, batch_size=64, show_progress_bar=False)
+    return np.asarray(vectors, dtype=np.float32)
