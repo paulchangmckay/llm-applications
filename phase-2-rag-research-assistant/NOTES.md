@@ -4,7 +4,7 @@ My learning log. Write in your own words.
 
 ## Baseline results
 
-Chunk size / overlap: 1000 / 200. Embedding model: all-MiniLM-L6-v2 (local). Paste the `evaluate.py` table here.
+Chunk size / overlap: 1000 / 200. Embedding model: all-MiniLM-L6-v2 (local). Output of `python evaluate.py`:
 
     358 chunks in index; 46 questions scored
 
@@ -17,7 +17,7 @@ Chunk size / overlap: 1000 / 200. Embedding model: all-MiniLM-L6-v2 (local). Pas
     numeric           10   0.40   0.60   0.70   0.80    0.51
     table              5   0.60   0.80   0.80   0.80    0.67
 
-    Not in top 5 (19):
+    19 of the 46 questions had no right page in the top 5.
 
 ## What surprised me?
 
