@@ -1,23 +1,33 @@
-"""Ask a technical question. Get a structured answer from Gemini."""
+"""Ask a question about the research papers. Retrieval first, then a structured answer."""
 
-import os
 import sys
-from pathlib import Path
 
-from dotenv import load_dotenv
-from google import genai
 from google.genai import errors, types
 
+from client import make_client
+from embed import embed_texts
+from retrieve import load_index, top_k
 from schema import ResearchAnswer
 
 MODEL = "gemini-3.5-flash-lite"
+TOP_K = 5
 
 SYSTEM_INSTRUCTION = (
-    "You are a research assistant explaining technical concepts to a motivated learner. "
-    "Be accurate. Say so when unsure."
+    "You are a research assistant answering questions about physics papers. "
+    "Answer only from the numbered excerpts you are given. "
+    "If the excerpts do not contain the answer, say so and leave sources empty. "
+    "Cite every excerpt you rely on as 'paper-id p.page'. Be accurate."
 )
 
 USAGE = 'Usage: python ask.py "your question"'
+
+
+def build_prompt(question: str, hits: list[dict]) -> str:
+    excerpts = "\n\n".join(
+        f"[{i}] (paper {h['paper']}, page {h['page']})\n{h['text']}"
+        for i, h in enumerate(hits, start=1)
+    )
+    return f"Question: {question}\n\nExcerpts:\n\n{excerpts}"
 
 
 def format_answer(answer: ResearchAnswer) -> str:
@@ -25,11 +35,13 @@ def format_answer(answer: ResearchAnswer) -> str:
     follow_ups = "\n".join(
         f"  {i}. {q}" for i, q in enumerate(answer.follow_up_questions, start=1)
     )
+    sources = "\n".join(f"  - {item}" for item in answer.sources) or "  (none)"
     return (
         f"DEFINITION\n{answer.definition}\n\n"
         f"CONCRETE EXAMPLE\n{answer.concrete_example}\n\n"
         f"LIMITATIONS\n{limitations}\n\n"
-        f"SUGGESTED FOLLOW-UP QUESTIONS\n{follow_ups}"
+        f"SUGGESTED FOLLOW-UP QUESTIONS\n{follow_ups}\n\n"
+        f"SOURCES\n{sources}"
     )
 
 
@@ -48,17 +60,19 @@ def main() -> int:
         print(USAGE, file=sys.stderr)
         return 1
 
-    load_dotenv(Path(__file__).parent / ".env")
-    api_key = os.environ.get("GEMINI_API_KEY")
-    if not api_key:
-        print("GEMINI_API_KEY is missing. Copy .env.example to .env and add your key.", file=sys.stderr)
+    try:
+        matrix, chunks = load_index()
+    except FileNotFoundError:
+        print("Index not found. Run ingest.py first.", file=sys.stderr)
         return 1
 
-    client = genai.Client(api_key=api_key)
+    client = make_client()
     try:
+        query_vector = embed_texts([question])[0]
+        hits = top_k(query_vector, matrix, chunks, TOP_K)
         response = client.models.generate_content(
             model=MODEL,
-            contents=question,
+            contents=build_prompt(question, hits),
             config=types.GenerateContentConfig(
                 system_instruction=SYSTEM_INSTRUCTION,
                 response_mime_type="application/json",

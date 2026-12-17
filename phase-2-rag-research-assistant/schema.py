@@ -2,23 +2,33 @@ from pydantic import BaseModel, Field
 
 
 class ResearchAnswer(BaseModel):
-    """The four-part answer the model must return.
+    """The structured answer the model must return.
 
     The descriptions below are sent to the model with the schema.
     They work as instructions for each field.
     """
 
     definition: str = Field(
-        description="A clear, accurate definition in two to four sentences. Plain language."
+        description=(
+            "A clear, accurate definition in two to four sentences, based only on the "
+            "retrieved excerpts. If the excerpts do not contain the answer, say "
+            "'Not found in the provided papers.'"
+        )
     )
     concrete_example: str = Field(
-        description="One concrete, specific example that shows the concept in use."
+        description="One concrete example taken from the excerpts. Empty text if none applies."
     )
     limitations: list[str] = Field(
-        description="Known limits, caveats or common misunderstandings. Two to four short items."
+        description="Caveats, limits or gaps in what the excerpts say. Two to four short items."
     )
     follow_up_questions: list[str] = Field(
         min_length=3,
         max_length=3,
         description="Exactly three questions a curious learner should ask next.",
+    )
+    sources: list[str] = Field(
+        description=(
+            "The excerpts the answer relied on, written like '2601.00183 p.4'. "
+            "Empty list if the excerpts do not contain the answer."
+        )
     )
