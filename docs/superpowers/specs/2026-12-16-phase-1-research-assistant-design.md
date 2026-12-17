@@ -29,7 +29,7 @@ A command-line research assistant. You ask a technical question. It answers in f
 | Interface | CLI, one question per run: `python ask.py "What is an embedding?"` |
 | Structured output | Schema-enforced: Pydantic model passed as `response_schema` |
 | Scope this session | Repo scaffold and Phase 1 code. No tests yet. |
-| Default model | `gemini-2.5-flash`, set as a constant at the top of `ask.py` |
+| Default model | `gemini-3.5-flash-lite` (`gemini-2.5-flash` returns 404 for new users, verified 2026-12-16), set as a constant at the top of `ask.py` |
 
 ## Layout
 
@@ -75,6 +75,7 @@ System instruction: "You are a research assistant explaining technical concepts 
 - Missing key: one-line message that points to `.env.example`.
 - Empty question: print usage and exit 1.
 - API error: print the message and exit 1. No retries in Phase 1.
+- No usable answer (`response.parsed` is `None`, for example a safety block or cut-off output): print a one-line message with the finish or block reason and exit 1. No raw-text fallback.
 
 ## Out of scope for Phase 1
 
