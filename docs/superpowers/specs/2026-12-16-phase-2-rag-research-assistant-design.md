@@ -19,13 +19,19 @@ New folder `phase-2-rag-research-assistant/`. `ask.py` and `schema.py` are copie
 |---|---|
 | Papers | 4 local PDFs in `papers/` (already copied there). Gitignored. |
 | Paper set | CMS exotic Higgs, DarkSide argon ionization, MPD/NICA electron ID, BESIII Λc branching fractions. High-energy physics, 6 to 50 pages. |
-| Embeddings | Gemini embedding API (one provider, one key). Exact model name verified during grilling. |
+| Embeddings | Gemini embedding API (one provider, one key). `gemini-embedding-001`. |
 | Vector storage | NumPy arrays saved to disk. Chunk text and metadata in JSON. |
 | Similarity | Cosine similarity written by hand in NumPy. |
 | Chroma | Later comparison exercise, not in this build. |
 | Evaluation | Retrieval metrics (recall@k, MRR) on a hand-built question set. LLM-judge for answers is a later experiment. |
-| Eval question authorship | Claude drafts about 12 questions from the papers. The user reviews and fixes them. |
-| PDF text extraction | A Python PDF library, chosen during grilling after testing on the 4 papers. |
+| Embedding model | `gemini-embedding-001` (verified working, 3072-dim). `gemini-embedding-2` also works: later comparison. |
+| Embedding batch | At most 100 texts per call (verified: 101 returns 400). Batch in groups of 100. |
+| PDF library | `pymupdf` (verified on all 4 papers: faster and cleaner than `pypdf`). |
+| Chunking defaults | 1,000 characters, 200 overlap. Each page chunked separately, so every chunk has one exact page. |
+| Cleaning | None in the baseline. Reference lists stay in. Stripping them is a later experiment. |
+| Page numbers | PDF page index, counting from 1. Not the number printed on the page. |
+| Eval question set | `rag_eval_questions.md`, 56 questions already written by the user (see Evaluation). |
+| PDF text extraction | A Python PDF library, `pymupdf`. |
 
 ## Layout
 
@@ -41,7 +47,7 @@ phase-2-rag-research-assistant/
 ├── ask.py              # copied from Phase 1; retrieves, then generates
 ├── schema.py           # copied from Phase 1; adds `sources`
 ├── eval.py             # recall@k and MRR
-├── eval_questions.json
+├── rag_eval_questions.md  # 56 questions (exists)
 ├── requirements.txt
 ├── README.md
 └── NOTES.md
@@ -71,7 +77,7 @@ phase-2-rag-research-assistant/
 | `retrieve.py` | Returns the top-k chunks with scores for a question vector | NumPy, saved index |
 | `ingest.py` | Runs the ingest flow and writes `index/` | the four above |
 | `ask.py` | Runs the ask flow | `embed`, `retrieve`, `schema`, Gemini API |
-| `eval.py` | Scores retrieval over `eval_questions.json` | `embed`, `retrieve` |
+| `eval.py` | Scores retrieval over `rag_eval_questions.md` | `embed`, `retrieve` |
 
 ## Schema (`schema.py`)
 
@@ -89,9 +95,12 @@ Fixed size with overlap. Size and overlap are settings at the top of `chunk.py`,
 
 ## Evaluation
 
-- `eval_questions.json` holds about 12 questions. Each records the paper and page that contain the answer.
-- `eval.py` reports recall@k (did the right chunk appear in the top k) and MRR (how high it ranked).
-- A question counts as a hit when a retrieved chunk is from the right paper and page.
+- The question set is `rag_eval_questions.md`, 56 questions, in the format `**id** (type, PDF page N[, M])`, then `Q:` and `A:` lines. IDs: `cms-`, `ds-`, `mpd-`, `bes-` (one per paper) and `x-` (cross-document). The paper comes from the ID prefix: `cms` = 2601.00183, `ds` = 2601.00597, `mpd` = 2601.01284, `bes` = 2601.01503.
+- Types: conceptual 13, factual 11, numeric 10, cross-document 6, table 5, comparison 4, unanswerable 4, multi-hop 3.
+- `eval.py` parses the markdown file directly. No JSON copy.
+- **Scored for retrieval (46 questions):** every question with listed PDF pages. A hit means any top-k chunk is from the right paper on any listed page. `eval.py` reports recall@k and MRR, overall and per question type.
+- **Not scored for retrieval (10 questions):** the 4 unanswerable and 6 cross-document questions have no gold page. They are used by `ask.py` for answer checks: unanswerable questions should get "not found", and cross-document questions need chunks from several papers.
+- **Gold-page sanity check:** a one-time step confirms every listed page exists in its PDF. A bad page number would silently lower the score.
 
 ## Errors
 
