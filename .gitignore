@@ -4,3 +4,6 @@ __pycache__/
 *.pyc
 .DS_Store
 .superpowers/
+
+# Research papers (not redistributed in this public repo)
+*.pdf
