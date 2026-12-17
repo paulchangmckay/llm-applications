@@ -40,13 +40,13 @@ phase-2-rag-research-assistant/
 ├── papers/             # PDFs (gitignored)
 ├── index/              # generated vectors + chunk text (gitignored)
 ├── extract.py          # PDF -> text per page
-├── chunk.py            # text -> overlapping chunks with paper + page
+├── chunking.py            # text -> overlapping chunks with paper + page
 ├── embed.py            # texts -> vectors
 ├── retrieve.py         # question vector vs chunk vectors -> top-k
 ├── ingest.py           # extract -> chunk -> embed -> save index/
 ├── ask.py              # copied from Phase 1; retrieves, then generates
 ├── schema.py           # copied from Phase 1; adds `sources`
-├── eval.py             # recall@k and MRR
+├── evaluate.py             # recall@k and MRR
 ├── rag_eval_questions.md  # 56 questions (exists)
 ├── requirements.txt
 ├── README.md
@@ -72,12 +72,12 @@ phase-2-rag-research-assistant/
 | Unit | Does | Depends on |
 |---|---|---|
 | `extract.py` | Returns a list of `(paper, page, text)` for a PDF | PDF library |
-| `chunk.py` | Returns chunks with `paper`, `page`, `text`. Size and overlap are parameters. | none |
+| `chunking.py` | Returns chunks with `paper`, `page`, `text`. Size and overlap are parameters. | none |
 | `embed.py` | Returns a NumPy array of vectors for a list of texts | Gemini API |
 | `retrieve.py` | Returns the top-k chunks with scores for a question vector | NumPy, saved index |
 | `ingest.py` | Runs the ingest flow and writes `index/` | the four above |
 | `ask.py` | Runs the ask flow | `embed`, `retrieve`, `schema`, Gemini API |
-| `eval.py` | Scores retrieval over `rag_eval_questions.md` | `embed`, `retrieve` |
+| `evaluate.py` | Scores retrieval over `rag_eval_questions.md` | `embed`, `retrieve` |
 
 ## Schema (`schema.py`)
 
@@ -91,14 +91,14 @@ System instruction: answer only from the retrieved chunks. If the chunks do not 
 
 ## Chunking
 
-Fixed size with overlap. Size and overlap are settings at the top of `chunk.py`, so the user can change them and re-run ingest and eval.
+Fixed size with overlap. Size and overlap are settings at the top of `chunking.py`, so the user can change them and re-run ingest and eval.
 
 ## Evaluation
 
 - The question set is `rag_eval_questions.md`, 56 questions, in the format `**id** (type, PDF page N[, M])`, then `Q:` and `A:` lines. IDs: `cms-`, `ds-`, `mpd-`, `bes-` (one per paper) and `x-` (cross-document). The paper comes from the ID prefix: `cms` = 2601.00183, `ds` = 2601.00597, `mpd` = 2601.01284, `bes` = 2601.01503.
 - Types: conceptual 13, factual 11, numeric 10, cross-document 6, table 5, comparison 4, unanswerable 4, multi-hop 3.
-- `eval.py` parses the markdown file directly. No JSON copy.
-- **Scored for retrieval (46 questions):** every question with listed PDF pages. A hit means any top-k chunk is from the right paper on any listed page. `eval.py` reports recall@k and MRR, overall and per question type.
+- `evaluate.py` parses the markdown file directly. No JSON copy.
+- **Scored for retrieval (46 questions):** every question with listed PDF pages. A hit means any top-k chunk is from the right paper on any listed page. `evaluate.py` reports recall@k and MRR, overall and per question type.
 - **Not scored for retrieval (10 questions):** the 4 unanswerable and 6 cross-document questions have no gold page. They are used by `ask.py` for answer checks: unanswerable questions should get "not found", and cross-document questions need chunks from several papers.
 - **Gold-page sanity check:** a one-time step confirms every listed page exists in its PDF. A bad page number would silently lower the score.
 
