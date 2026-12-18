@@ -42,6 +42,10 @@ I also learned how chunks get scored and ranked, so that the answers are not alw
 
 The search ranks the chunks, but the model ultimately decides which to use based on the question.
 
+## Chunk overlap and duplication
+
+I also learned that the overlap configuration can cause overlapping chunks to be scored too close together. That makes the knowledge pool less diverse. It can create "duplication" of knowledge in what is returned.
+
 ## What surprised me?
 
 ## What broke?
