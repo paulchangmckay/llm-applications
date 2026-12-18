@@ -36,6 +36,12 @@ Answering a question:
 2. The vectors are matched.
 3. `retrieve.py` finds the chunk using the index.
 
+## Scoring and ranking chunks
+
+I also learned how chunks get scored and ranked, so that the answers are not always limited to a single chunk.
+
+The search ranks the chunks, but the model ultimately decides which to use based on the question.
+
 ## What surprised me?
 
 ## What broke?
