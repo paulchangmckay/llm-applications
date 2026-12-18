@@ -7,5 +7,7 @@ __pycache__/
 
 # Research papers (not redistributed in this public repo)
 *.pdf
-phase-2-rag-research-assistant/index/
-phase-2-rag-research-assistant/papers/
+phase-2-rag-research-assistant/index/*
+!phase-2-rag-research-assistant/index/README.md
+phase-2-rag-research-assistant/papers/*
+!phase-2-rag-research-assistant/papers/README.md
