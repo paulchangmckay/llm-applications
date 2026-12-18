@@ -19,6 +19,23 @@ Chunk size / overlap: 1000 / 200. Embedding model: all-MiniLM-L6-v2 (local). Out
 
     19 of the 46 questions had no right page in the top 5.
 
+## How the pipeline flows
+
+I learned that the sequential process flows very logically.
+
+Preparing the index:
+
+1. It takes the source material and prepares it.
+2. It chunks it based on provided criteria.
+3. It takes those chunks and turns them into vectors, based on semantic similarities.
+4. It stores all the chunks and vectors in an index, so that it can find the right answers.
+
+Answering a question:
+
+1. The user's question is turned into a vector.
+2. The vectors are matched.
+3. `retrieve.py` finds the chunk using the index.
+
 ## What surprised me?
 
 ## What broke?
