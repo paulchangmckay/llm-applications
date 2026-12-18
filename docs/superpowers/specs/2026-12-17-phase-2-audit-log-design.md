@@ -44,11 +44,11 @@ All rows are append-only. Timestamps are UTC ISO-8601 text. All SQL uses `?` pla
 - `run_id` (UUID text, primary key), `created_at`
 - `status`: `ok`, `no_answer`, or `api_error`
 - `error_message`
-- `question`, `prompt`, `raw_response`
-- `finish_reason`
+- `question`, `prompt`, `raw_response`, `answer_json` (the parsed answer with all fields, so `sources` stays recoverable)
+- `finish_reason` (the enum name, for example `STOP`)
 - `answerable` (0 or 1, empty on failure), `used_excerpts` (JSON list of excerpt numbers)
 - `retrieval_ms`, `generation_ms`, `total_ms`
-- `prompt_tokens`, `output_tokens`, `thinking_tokens`
+- `prompt_tokens`, `output_tokens`, `thinking_tokens` (any of these can be empty: the model returns no thinking-token count)
 - settings snapshot: `generation_model`, `embedding_model`, `chunk_size`, `overlap`, `top_k`, `index_built_at`, `prompt_version`
 
 **`retrieved_chunks`** (one row per chunk shown to the model): `run_id` (foreign key), `rank` (1 to `top_k`), `paper`, `page`, `score`, `chunk_hash` (hash of the chunk text), `cited` (0 or 1). Primary key `(run_id, rank)`.
@@ -61,7 +61,7 @@ All rows are append-only. Timestamps are UTC ISO-8601 text. All SQL uses `?` pla
 
 - `connect(path=DEFAULT_PATH)` opens the database, runs `PRAGMA journal_mode=WAL` and `PRAGMA foreign_keys=ON`, and creates any missing tables.
 - Schema version is stored with `PRAGMA user_version` (starts at 1).
-- Default path is `audit.db` in the Phase 2 folder. Tests pass a temporary path.
+- Default path is `audit.db` in the Phase 2 folder, anchored to the package location, so every command writes to the same file whichever directory it runs from. Tests pass a temporary path.
 
 ## Flow in `ask.py`
 
@@ -70,6 +70,7 @@ All rows are append-only. Timestamps are UTC ISO-8601 text. All SQL uses `?` pla
 3. Read the parsed answer, the finish reason and `usage_metadata`.
 4. Call `audit.log_run(...)` with everything above, inside a `try/except`. On any logging error, print one warning line to stderr. Never change the answer or the exit code because of logging.
 5. Print the answer as before. The hidden fields are not printed.
+6. Print one line to stderr after the answer: `audit: run <first 8 characters of run_id>`. If logging failed, print the warning instead.
 
 Failures also create a row: an API error gives status `api_error` with the error text, and a response with no usable answer gives status `no_answer`.
 
@@ -81,7 +82,7 @@ Two fields are added at the end of `ResearchAnswer`:
 - `answerable: bool`: true if the excerpts contain enough to answer.
 - `used_excerpts: list[int]`: the numbers (1 to 5) of the excerpts the answer relied on. Empty if none.
 
-`format_answer` does not print them. `cited` in `retrieved_chunks` is 1 when the chunk's rank is in `used_excerpts`.
+`format_answer` does not print them. `cited` in `retrieved_chunks` is 1 when the chunk's rank is in `used_excerpts`. Numbers outside 1 to `top_k` are ignored for `cited`; the raw list is still stored in `runs.used_excerpts`.
 
 ## Index metadata (`pipeline/ingest.py`)
 
@@ -127,6 +128,12 @@ Uses a temporary database file. No network, no model.
 ## Side effect
 
 Adding two schema fields changes the model's answers slightly. The retrieval baseline (R@5 0.59) does not change, because evaluation uses no generation.
+
+## Verified during grilling
+
+- SQLite 3.53.4 on this machine: `journal_mode=WAL`, `foreign_keys=ON` and `user_version` all work.
+- Live check: a schema with `answerable` and `used_excerpts` returns sensible values. An answerable question gave `True` and `[1, 2]`; the unanswerable 30 GeV question gave `False` and `[]`.
+- `usage_metadata.thoughts_token_count` is empty for this model; `finish_reason` is an enum.
 
 ## Out of scope
 
