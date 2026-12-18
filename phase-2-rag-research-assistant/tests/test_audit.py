@@ -161,3 +161,41 @@ def test_safe_wrappers_return_none_and_warn_on_failure(tmp_path, capsys):
 
 def test_safe_wrapper_returns_the_id_on_success(tmp_path):
     assert len(log_run_safely(_run(), HITS, path=tmp_path / "t.db")) == 36
+
+
+from audit.report import QUERIES_DIR, main as report_main, run_report
+
+
+def _seed(path):
+    log_run(_run(answerable=True, used_excerpts=[1]), HITS, path=path)
+    log_run(_run(answerable=False, used_excerpts=[]), HITS, path=path)
+    log_run({"question": "q", "status": "api_error", "error_message": "boom"}, [], path=path)
+    summary = {"embedding_model": "m", "chunk_size": 1000, "overlap": 200, "index_built_at": "t",
+               "n_questions": 2, "recall_at_1": 0.5, "recall_at_3": 0.5, "recall_at_5": 0.5,
+               "recall_at_10": 1.0, "mrr": 0.5}
+    log_eval(summary, [{"question_id": "a", "question_type": "x", "rank": 1}], path=path)
+
+
+def test_every_query_file_runs_on_an_empty_database(tmp_path):
+    path = tmp_path / "t.db"
+    connect(path).close()
+    text = run_report(path)
+    lowered = text.lower()
+    assert len(list(QUERIES_DIR.glob("*.sql"))) == 6
+    for title in ("runs by status", "not answerable rate", "latency and tokens",
+                  "top chunk cited", "recent evaluations", "recall by settings"):
+        assert title in lowered
+
+
+def test_report_numbers_on_seeded_database(tmp_path):
+    path = tmp_path / "t.db"
+    _seed(path)
+    text = run_report(path)
+    assert "api_error" in text and "50.0" in text  # 1 of 2 ok runs not answerable
+    assert "1000" in text and "0.5" in text
+
+
+def test_report_main_without_database_prints_message_and_exits_1(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr("audit.report.DEFAULT_PATH", tmp_path / "missing.db")
+    assert report_main() == 1
+    assert "No audit log yet" in capsys.readouterr().err
