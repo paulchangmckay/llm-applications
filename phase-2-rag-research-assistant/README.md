@@ -13,14 +13,18 @@ Setup is the same as Phase 1, plus your PDFs in `papers/`.
     python -m pipeline.ingest               # build the index (once)
     python -m answering.ask "What makes an event semi-merged?"
     python -m evaluation.evaluate             # score retrieval
+    python -m audit.report                  # summaries of past runs
 
 ## Layout
 
     pipeline/     extract.py, chunking.py, embed.py, embed_gemini.py, ingest.py
     answering/    retrieve.py, client.py, schema.py, ask.py
     evaluation/   evaluate.py, rag_eval_questions.md
+    audit/        db.py, record.py, report.py, queries/ (the SQLite audit log)
     tests/        pytest files (run: python -m pytest)
     papers/ index/ .env    your PDFs, the built index, your key (not in git)
+
+Every ask and evaluate run is logged to audit.db (git ignores it). See audit/README.md.
 
 Run every command from this folder with `python -m`, for example `python -m pipeline.ingest`.
 

@@ -8,7 +8,7 @@ From the Phase 2 folder:
 
     python -m pytest -q
 
-All 31 should pass in about 10 seconds.
+All 55 should pass in about 10 seconds.
 
 ## Files
 
@@ -18,6 +18,9 @@ All 31 should pass in about 10 seconds.
 | `test_retrieve.py` | Cosine similarity ignores vector length, `top_k` ranks best first, a missing index raises an error |
 | `test_embed.py` | The local model returns 384 numbers per text, and similar meaning scores higher than unrelated text. The model loads from your Hugging Face cache. |
 | `test_embed_gemini.py` | The Gemini embedding backend batches by count and token budget, pauses between batches, and retries only on a 429. Uses a fake client, so no network and no API key. |
+| `test_audit.py` | Database setup, append-only triggers, foreign keys, recording functions, safe wrappers, report queries. Uses a temporary database. |
+| `test_ask.py` | Prompt building, hidden audit fields not printed, usage and finish-reason helpers |
+| `test_ingest.py` | Index metadata |
 | `test_evaluate.py` | Question-file parsing, hit ranking, recall@k and MRR, and that your real file parses to 56 questions with 46 scored |
 
 ## Notes
