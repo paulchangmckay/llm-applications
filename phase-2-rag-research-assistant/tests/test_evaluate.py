@@ -69,3 +69,24 @@ def test_real_question_file_parses_to_56_questions_46_scored():
     qs = parse_questions(Path(QUESTIONS_FILE).read_text())
     assert len(qs) == 56
     assert sum(is_scored(q) for q in qs) == 46
+
+
+from evaluation.evaluate import build_eval_log
+
+
+def test_build_eval_log_summarizes_ranks_and_settings():
+    scored = [
+        {"id": "cms-01", "type": "factual"},
+        {"id": "cms-02", "type": "conceptual"},
+        {"id": "ds-01", "type": "numeric"},
+        {"id": "ds-02", "type": "numeric"},
+    ]
+    ranks = [1, 4, None, 12]
+    meta = {"embedding_model": "m", "chunk_size": 1000, "overlap": 200, "built_at": "t"}
+    summary, results = build_eval_log(scored, ranks, meta)
+    assert summary["n_questions"] == 4
+    assert summary["recall_at_1"] == 0.25 and summary["recall_at_5"] == 0.5
+    assert summary["recall_at_10"] == 0.5
+    assert summary["chunk_size"] == 1000 and summary["index_built_at"] == "t"
+    assert results[1] == {"question_id": "cms-02", "question_type": "conceptual", "rank": 4}
+    assert results[2]["rank"] is None

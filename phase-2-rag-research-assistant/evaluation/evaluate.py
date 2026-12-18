@@ -6,7 +6,8 @@ from collections import defaultdict
 from pathlib import Path
 
 from pipeline.embed import embed_texts
-from answering.retrieve import load_index, top_k
+from answering.retrieve import load_index, load_meta, top_k
+from audit import log_eval_safely, snapshot
 
 QUESTIONS_FILE = Path(__file__).parent / "rag_eval_questions.md"
 PAPER_BY_PREFIX = {
@@ -72,6 +73,24 @@ def report_row(label: str, ranks: list[int | None]) -> str:
     return f"{label:<16}{len(ranks):4d}{recalls}{mrr(ranks):8.2f}"
 
 
+def build_eval_log(scored: list[dict], ranks: list[int | None], meta: dict) -> tuple[dict, list[dict]]:
+    """Shape one evaluation for the audit log."""
+    summary = {
+        **snapshot(meta),
+        "n_questions": len(scored),
+        "recall_at_1": recall_at_k(ranks, 1),
+        "recall_at_3": recall_at_k(ranks, 3),
+        "recall_at_5": recall_at_k(ranks, 5),
+        "recall_at_10": recall_at_k(ranks, 10),
+        "mrr": mrr(ranks),
+    }
+    results = [
+        {"question_id": q["id"], "question_type": q["type"], "rank": r}
+        for q, r in zip(scored, ranks)
+    ]
+    return summary, results
+
+
 def main() -> int:
     questions = parse_questions(QUESTIONS_FILE.read_text())
     scored = [q for q in questions if is_scored(q)]
@@ -109,6 +128,11 @@ def main() -> int:
         print(report_row(kind, ranks_by_type[kind]))
     print(f"\nNot in top 5 ({len(misses)}):")
     print("\n".join(misses) or "  none")
+
+    summary, results = build_eval_log(scored, all_ranks, load_meta())
+    eval_id = log_eval_safely(summary, results)
+    if eval_id:
+        print(f"audit: eval {eval_id[:8]}", file=sys.stderr)
     return 0
 
 
