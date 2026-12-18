@@ -11,3 +11,6 @@ phase-2-rag-research-assistant/index/*
 !phase-2-rag-research-assistant/index/README.md
 phase-2-rag-research-assistant/papers/*
 !phase-2-rag-research-assistant/papers/README.md
+*.db
+*.db-wal
+*.db-shm
