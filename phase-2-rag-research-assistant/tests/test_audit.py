@@ -58,3 +58,106 @@ def test_tables_are_append_only(tmp_path):
         conn.execute("UPDATE runs SET question = 'changed' WHERE run_id = 'r1'")
     with pytest.raises(sqlite3.DatabaseError, match="append-only"):
         conn.execute("DELETE FROM runs WHERE run_id = 'r1'")
+
+
+import json
+from audit.db import connect
+from audit.record import log_eval, log_eval_safely, log_run, log_run_safely, snapshot
+
+HITS = [
+    {"paper": "2601.00183", "page": 6, "score": 0.33, "text": "chunk one"},
+    {"paper": "2601.00183", "page": 1, "score": 0.30, "text": "chunk two"},
+    {"paper": "2601.01503", "page": 4, "score": 0.20, "text": "chunk three"},
+]
+
+
+def _run(**overrides):
+    run = {
+        "question": "What is semi-merged?",
+        "status": "ok",
+        "prompt": "the prompt",
+        "raw_response": "{}",
+        "answer_json": "{}",
+        "finish_reason": "STOP",
+        "answerable": True,
+        "used_excerpts": [1, 3, 9],
+        "retrieval_ms": 12,
+        "generation_ms": 900,
+        "total_ms": 950,
+        "prompt_tokens": 1000,
+        "output_tokens": 300,
+        "thinking_tokens": None,
+        "generation_model": "gemini-3.5-flash-lite",
+        "top_k": 3,
+        "prompt_version": "2026-12-17-v1",
+    }
+    run.update(overrides)
+    return run
+
+
+def test_snapshot_reads_index_meta_and_tolerates_missing_keys():
+    meta = {"embedding_model": "m", "chunk_size": 1000, "overlap": 200, "built_at": "t"}
+    assert snapshot(meta) == {
+        "embedding_model": "m", "chunk_size": 1000, "overlap": 200, "index_built_at": "t",
+    }
+    assert snapshot({}) == {
+        "embedding_model": None, "chunk_size": None, "overlap": None, "index_built_at": None,
+    }
+
+
+def test_log_run_writes_run_and_chunks_with_cited_flags(tmp_path):
+    path = tmp_path / "t.db"
+    run_id = log_run(_run(), HITS, path=path)
+    conn = connect(path)
+    row = conn.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+    assert row["status"] == "ok" and row["answerable"] == 1
+    assert json.loads(row["used_excerpts"]) == [1, 3, 9]
+    assert row["thinking_tokens"] is None and row["created_at"].endswith("+00:00")
+    chunks = conn.execute(
+        "SELECT rank, paper, page, cited, length(chunk_hash) AS n FROM retrieved_chunks "
+        "WHERE run_id = ? ORDER BY rank", (run_id,)
+    ).fetchall()
+    assert [(c["rank"], c["cited"]) for c in chunks] == [(1, 1), (2, 0), (3, 1)]
+    assert all(c["n"] == 16 for c in chunks)
+
+
+def test_log_run_records_failures_without_chunks(tmp_path):
+    path = tmp_path / "t.db"
+    run_id = log_run(
+        {"question": "q", "status": "api_error", "error_message": "429 quota"}, [], path=path
+    )
+    conn = connect(path)
+    row = conn.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+    assert row["status"] == "api_error" and row["error_message"] == "429 quota"
+    assert row["answerable"] is None and row["used_excerpts"] is None
+    assert conn.execute("SELECT COUNT(*) FROM retrieved_chunks").fetchone()[0] == 0
+
+
+def test_log_eval_writes_summary_and_results(tmp_path):
+    path = tmp_path / "t.db"
+    summary = {
+        "embedding_model": "m", "chunk_size": 1000, "overlap": 200, "index_built_at": "t",
+        "n_questions": 2, "recall_at_1": 0.5, "recall_at_3": 0.5, "recall_at_5": 1.0,
+        "recall_at_10": 1.0, "mrr": 0.75,
+    }
+    results = [
+        {"question_id": "cms-01", "question_type": "factual", "rank": 1},
+        {"question_id": "cms-02", "question_type": "conceptual", "rank": None},
+    ]
+    eval_id = log_eval(summary, results, path=path)
+    conn = connect(path)
+    assert conn.execute("SELECT mrr FROM eval_runs WHERE eval_id = ?", (eval_id,)).fetchone()[0] == 0.75
+    ranks = {r["question_id"]: r["rank"] for r in conn.execute("SELECT * FROM eval_results")}
+    assert ranks == {"cms-01": 1, "cms-02": None}
+
+
+def test_safe_wrappers_return_none_and_warn_on_failure(tmp_path, capsys):
+    bad_path = tmp_path / "no_such_folder" / "t.db"
+    assert log_run_safely(_run(), HITS, path=bad_path) is None
+    assert log_eval_safely({"n_questions": 1}, [], path=bad_path) is None
+    err = capsys.readouterr().err
+    assert err.count("audit: not logged") == 2
+
+
+def test_safe_wrapper_returns_the_id_on_success(tmp_path):
+    assert len(log_run_safely(_run(), HITS, path=tmp_path / "t.db")) == 36
