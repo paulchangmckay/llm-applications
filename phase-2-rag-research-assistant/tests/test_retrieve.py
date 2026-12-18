@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from retrieve import cosine_scores, load_index, top_k
+from answering.retrieve import cosine_scores, load_index, top_k
 
 
 def test_cosine_scores_ignores_vector_length():

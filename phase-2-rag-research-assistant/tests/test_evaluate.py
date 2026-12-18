@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from evaluate import (
+from evaluation.evaluate import (
     QUESTIONS_FILE,
     first_hit_rank,
     is_scored,

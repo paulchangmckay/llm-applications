@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from chunking import chunk_pages, chunk_text
-from extract import paper_id
+from pipeline.chunking import chunk_pages, chunk_text
+from pipeline.extract import paper_id
 
 
 def test_chunk_text_overlaps_and_covers_whole_text():

@@ -7,12 +7,12 @@ from pathlib import Path
 
 import numpy as np
 
-from chunking import CHUNK_SIZE, OVERLAP, chunk_pages
-from embed import embed_texts
-from extract import extract_pages, paper_id
-from retrieve import INDEX_DIR
+from pipeline.chunking import CHUNK_SIZE, OVERLAP, chunk_pages
+from pipeline.embed import embed_texts
+from pipeline.extract import extract_pages, paper_id
+from answering.retrieve import INDEX_DIR
 
-PAPERS_DIR = Path(__file__).parent / "papers"
+PAPERS_DIR = Path(__file__).parent.parent / "papers"
 
 
 def main(argv: list[str] | None = None) -> int:

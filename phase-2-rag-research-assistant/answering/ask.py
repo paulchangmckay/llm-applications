@@ -4,10 +4,10 @@ import sys
 
 from google.genai import errors, types
 
-from client import make_client
-from embed import embed_texts
-from retrieve import load_index, top_k
-from schema import ResearchAnswer
+from answering.client import make_client
+from pipeline.embed import embed_texts
+from answering.retrieve import load_index, top_k
+from answering.schema import ResearchAnswer
 
 MODEL = "gemini-3.5-flash-lite"
 TOP_K = 5
@@ -19,7 +19,7 @@ SYSTEM_INSTRUCTION = (
     "Cite every excerpt you rely on as 'paper-id p.page'. Be accurate."
 )
 
-USAGE = 'Usage: python ask.py "your question"'
+USAGE = 'Usage: python -m answering.ask "your question"'
 
 
 def build_prompt(question: str, hits: list[dict]) -> str:

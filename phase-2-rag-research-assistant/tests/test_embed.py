@@ -1,6 +1,6 @@
 import numpy as np
 
-from embed import MODEL_NAME, embed_texts
+from pipeline.embed import MODEL_NAME, embed_texts
 
 
 def test_embed_texts_returns_one_384_vector_per_text():

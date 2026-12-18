@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from google.genai import errors
 
-import embed_gemini as embed
+import pipeline.embed_gemini as embed
 
 DIM = 4
 

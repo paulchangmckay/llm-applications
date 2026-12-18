@@ -4,7 +4,7 @@ My learning log. Write in your own words.
 
 ## Baseline results
 
-Chunk size / overlap: 1000 / 200. Embedding model: all-MiniLM-L6-v2 (local). Output of `python evaluate.py`:
+Chunk size / overlap: 1000 / 200. Embedding model: all-MiniLM-L6-v2 (local). Output of `python -m evaluation.evaluate`:
 
     358 chunks in index; 46 questions scored
 

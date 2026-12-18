@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-INDEX_DIR = Path(__file__).parent / "index"
+INDEX_DIR = Path(__file__).parent.parent / "index"
 
 
 def cosine_scores(query_vec: np.ndarray, matrix: np.ndarray) -> np.ndarray:

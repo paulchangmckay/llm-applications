@@ -9,7 +9,7 @@ from google import genai
 
 
 def make_client() -> genai.Client:
-    load_dotenv(Path(__file__).parent / ".env")
+    load_dotenv(Path(__file__).parent.parent / ".env")
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
         sys.exit("GEMINI_API_KEY is missing. Copy .env.example to .env and add your key.")

@@ -5,8 +5,8 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from embed import embed_texts
-from retrieve import load_index, top_k
+from pipeline.embed import embed_texts
+from answering.retrieve import load_index, top_k
 
 QUESTIONS_FILE = Path(__file__).parent / "rag_eval_questions.md"
 PAPER_BY_PREFIX = {
