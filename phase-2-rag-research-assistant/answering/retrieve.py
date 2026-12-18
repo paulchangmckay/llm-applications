@@ -27,3 +27,9 @@ def load_index(index_dir: Path = INDEX_DIR) -> tuple[np.ndarray, list[dict]]:
     if not vectors_file.exists() or not chunks_file.exists():
         raise FileNotFoundError(f"No index in {index_dir}")
     return np.load(vectors_file), json.loads(chunks_file.read_text())
+
+
+def load_meta(index_dir: Path = INDEX_DIR) -> dict:
+    """Settings the index was built with. Empty if the index predates meta.json."""
+    meta_file = index_dir / "meta.json"
+    return json.loads(meta_file.read_text()) if meta_file.exists() else {}

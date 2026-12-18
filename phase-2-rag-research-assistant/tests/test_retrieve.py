@@ -29,3 +29,16 @@ def test_top_k_larger_than_index_returns_everything():
 def test_load_index_missing_raises(tmp_path):
     with pytest.raises(FileNotFoundError):
         load_index(tmp_path / "nope")
+
+import json
+
+from answering.retrieve import load_meta
+
+
+def test_load_meta_reads_meta_json(tmp_path):
+    (tmp_path / "meta.json").write_text(json.dumps({"chunk_size": 1000}))
+    assert load_meta(tmp_path) == {"chunk_size": 1000}
+
+
+def test_load_meta_missing_returns_empty_dict(tmp_path):
+    assert load_meta(tmp_path) == {}

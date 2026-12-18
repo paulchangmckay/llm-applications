@@ -32,3 +32,12 @@ class ResearchAnswer(BaseModel):
             "Empty list if the excerpts do not contain the answer."
         )
     )
+    answerable: bool = Field(
+        description="True if the excerpts contain enough information to answer the question."
+    )
+    used_excerpts: list[int] = Field(
+        description=(
+            "The numbers (1 to 5) of the excerpts the answer relied on. "
+            "Empty list if the excerpts do not contain the answer."
+        )
+    )
