@@ -14,3 +14,6 @@ phase-2-rag-research-assistant/papers/*
 *.db
 *.db-wal
 *.db-shm
+
+node_modules/
+dist/
