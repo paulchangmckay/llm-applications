@@ -13,6 +13,7 @@ RUN_COLUMNS = (
     "finish_reason", "answerable", "used_excerpts", "retrieval_ms", "generation_ms",
     "total_ms", "prompt_tokens", "output_tokens", "thinking_tokens", "generation_model",
     "embedding_model", "chunk_size", "overlap", "top_k", "index_built_at", "prompt_version",
+    "session_id", "rewritten_query",
 )
 EVAL_COLUMNS = (
     "embedding_model", "chunk_size", "overlap", "index_built_at", "n_questions",

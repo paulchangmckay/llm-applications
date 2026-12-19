@@ -1,6 +1,11 @@
 from pydantic import BaseModel, Field
 
 
+class PreferenceUpdate(BaseModel):
+    key: str = Field(description="A short name for the preference, like 'answer_length' or 'tone'.")
+    value: str = Field(description="The preference, like 'short' or 'formal'.")
+
+
 class ResearchAnswer(BaseModel):
     """The structured answer the model must return.
 
@@ -40,4 +45,12 @@ class ResearchAnswer(BaseModel):
             "The numbers (1 to 5) of the excerpts the answer relied on. "
             "Empty list if the excerpts do not contain the answer."
         )
+    )
+    preference_updates: list[PreferenceUpdate] = Field(
+        default_factory=list,
+        description=(
+            "Only when the user's latest message states a lasting preference about how "
+            "answers should look (length, tone, format, level of detail), list it here. "
+            "Otherwise an empty list. Never put facts about the papers here."
+        ),
     )

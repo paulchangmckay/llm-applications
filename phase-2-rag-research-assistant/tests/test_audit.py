@@ -199,3 +199,21 @@ def test_report_main_without_database_prints_message_and_exits_1(tmp_path, monke
     monkeypatch.setattr("audit.report.DEFAULT_PATH", tmp_path / "missing.db")
     assert report_main() == 1
     assert "No audit log yet" in capsys.readouterr().err
+
+
+def test_old_v1_database_is_migrated_without_losing_rows(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(path)
+    old.execute("CREATE TABLE runs (run_id TEXT PRIMARY KEY, created_at TEXT NOT NULL, status TEXT NOT NULL, question TEXT NOT NULL)")
+    old.execute("INSERT INTO runs VALUES ('r1', 't', 'ok', 'old question')")
+    old.execute("PRAGMA user_version=1")
+    old.commit()
+    old.close()
+
+    conn = connect(path)
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(runs)")}
+    assert {"session_id", "rewritten_query"} <= cols
+    assert conn.execute("SELECT question FROM runs").fetchone()[0] == "old question"
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION

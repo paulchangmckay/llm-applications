@@ -58,6 +58,8 @@ function RunDetail({ id, onBack }) {
           <dl>
             <Field label="Run">{r.run_id}</Field>
             <Field label="Time">{when(r.created_at)}</Field>
+            <Field label="Session">{r.session_id}</Field>
+            <Field label="Searched for">{r.rewritten_query}</Field>
             <Field label="Status">{r.status}</Field>
             <Field label="Answerable">{r.answerable == null ? null : String(!!r.answerable)}</Field>
             <Field label="Used excerpts">{r.used_excerpts}</Field>

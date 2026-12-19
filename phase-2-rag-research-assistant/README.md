@@ -14,6 +14,7 @@ Setup is the same as Phase 1, plus your PDFs in `papers/`.
     python -m answering.ask "What makes an event semi-merged?"
     python -m evaluation.evaluate             # score retrieval
     python -m audit.report                  # summaries of past runs
+    python -m answering.chat                # chat with session and long-term memory
 
 ## Layout
 
@@ -21,6 +22,8 @@ Setup is the same as Phase 1, plus your PDFs in `papers/`.
     answering/    retrieve.py, client.py, schema.py, ask.py
     evaluation/   evaluate.py, rag_eval_questions.md
     audit/        db.py, record.py, report.py, queries/ (the SQLite audit log)
+    memory/       store.py, session.py (preferences in memory.db, session in RAM)
+    viewer/       api.py, web/ (React page for audit.db)
     tests/        pytest files (run: python -m pytest)
     papers/ index/ .env    your PDFs, the built index, your key (not in git)
 
@@ -44,7 +47,7 @@ Phase 1's model knows only its training data. It can't read your papers, and it 
 
 ## What it can't do yet
 
-- It forgets every run (no conversation memory).
+- `ask` forgets every run. `answering.chat` remembers the session and your saved preferences (see memory/README.md).
 - Retrieval can miss: wrong chunks in, wrong or missing answer out.
 - Reference lists and tables add noise to the index.
 - The eval measures retrieval only. It does not yet check whether answers are true or grounded.

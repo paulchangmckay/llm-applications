@@ -4,7 +4,10 @@ import sqlite3
 from pathlib import Path
 
 DEFAULT_PATH = Path(__file__).parent.parent / "audit.db"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+
+# Columns added after version 1. Old databases get them through ALTER TABLE.
+RUN_ADDED_COLUMNS = (("session_id", "TEXT"), ("rewritten_query", "TEXT"))
 
 TABLES = ("runs", "retrieved_chunks", "eval_runs", "eval_results")
 
@@ -33,7 +36,9 @@ CREATE TABLE IF NOT EXISTS runs (
     overlap INTEGER,
     top_k INTEGER,
     index_built_at TEXT,
-    prompt_version TEXT
+    prompt_version TEXT,
+    session_id TEXT,
+    rewritten_query TEXT
 );
 
 CREATE TABLE IF NOT EXISTS retrieved_chunks (
@@ -91,6 +96,15 @@ def connect(path: Path | str = DEFAULT_PATH) -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
     conn.executescript(SCHEMA + _append_only_triggers())
-    if conn.execute("PRAGMA user_version").fetchone()[0] == 0:
-        conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+    _migrate(conn)
     return conn
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Bring an older database up to SCHEMA_VERSION without losing rows."""
+    have = {row["name"] for row in conn.execute("PRAGMA table_info(runs)")}
+    for name, kind in RUN_ADDED_COLUMNS:
+        if name not in have:
+            conn.execute(f"ALTER TABLE runs ADD COLUMN {name} {kind}")
+    if conn.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:
+        conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
