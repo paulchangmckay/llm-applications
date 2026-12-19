@@ -1,0 +1,8 @@
+google-genai>=3.11
+mcp>=1.0
+pydantic>=2.14
+python-dotenv>=1.2
+pymupdf>=1.24
+numpy>=2.0
+pytest>=8.0
+sentence-transformers>=3.0

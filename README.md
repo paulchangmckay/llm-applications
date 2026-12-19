@@ -11,8 +11,8 @@ The problems stay the same. Each phase asks: what problem does this solve, and h
 | Phase | Folder | Concept | Status |
 |---|---|---|---|
 | 1 | `phase-1-research-assistant/` | Structured output | In progress |
-| 2 | `phase-2-rag-research-assistant/` | Embeddings, chunking, retrieval, RAG evaluation | In progress |
-| 3 | to be defined | | |
+| 2 | `phase-2-rag-research-assistant/` | Embeddings, chunking, retrieval, RAG evaluation, memory | Done |
+| 3 | `phase-3-tool-agent/` | Tool use, MCP, the agent loop, guardrails | In progress |
 | 4 | to be defined | | |
 | 5 | to be defined | | |
 

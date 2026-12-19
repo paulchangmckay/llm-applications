@@ -17,3 +17,6 @@ phase-2-rag-research-assistant/papers/*
 
 node_modules/
 dist/
+
+phase-3-tool-agent/library/papers/*
+phase-3-tool-agent/library/index/*
